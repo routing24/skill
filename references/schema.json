@@ -357,7 +357,7 @@
           "balance": {
             "oneOf": [
               {
-                "const": "off"
+                "const": "distance"
               },
               {
                 "const": "duration"
@@ -366,10 +366,10 @@
                 "const": "driving"
               },
               {
-                "const": "distance"
+                "const": "stops"
               },
               {
-                "const": "stops"
+                "const": "off"
               },
               {
                 "const": "groups"
@@ -461,13 +461,13 @@
           "balance": {
             "oneOf": [
               {
+                "const": "distance"
+              },
+              {
                 "const": "duration"
               },
               {
                 "const": "driving"
-              },
-              {
-                "const": "distance"
               },
               {
                 "const": "stops"
@@ -571,25 +571,25 @@
           "kind": {
             "oneOf": [
               {
-                "const": "duration"
+                "const": "fixed"
               },
               {
                 "const": "distance"
               },
               {
-                "const": "fixed"
-              },
-              {
-                "const": "overtime"
+                "const": "duration"
               },
               {
                 "const": "stop"
               },
               {
-                "const": "rideOvertime"
+                "const": "loadDistance"
               },
               {
-                "const": "loadDistance"
+                "const": "overtime"
+              },
+              {
+                "const": "rideOvertime"
               },
               {
                 "const": "other"
@@ -612,6 +612,9 @@
           "unit": {
             "oneOf": [
               {
+                "const": "stop"
+              },
+              {
                 "const": "km"
               },
               {
@@ -619,9 +622,6 @@
               },
               {
                 "const": "h"
-              },
-              {
-                "const": "stop"
               },
               {
                 "const": "load-mi"
@@ -736,10 +736,10 @@
             "items": {
               "oneOf": [
                 {
-                  "const": "duration"
+                  "const": "distance"
                 },
                 {
-                  "const": "distance"
+                  "const": "duration"
                 },
                 {
                   "const": "overtime"
@@ -764,6 +764,17 @@
           "distance": {
             "type": "number",
             "description": "Total travel distance of the route, in `distanceUnit`."
+          },
+          "workload": {
+            "type": "number",
+            "description": "Route balancing: this route's workload in\n`OptimizeStatus.workloadBalance.unit` (hours for working or driving\ntime, `distanceUnit` for distance, stops; a utilisation fraction, 1 =\nat the vehicle's limit, under the scaled form) and its deviation from\nthe mean it was balanced against (negative = below). Absent when the\nroute was not balanced."
+          },
+          "workloadDeviation": {
+            "type": "number"
+          },
+          "excessStops": {
+            "type": "number",
+            "description": "Stops over the vehicle's `max_stops` cap. Absent = none."
           },
           "route": {
             "type": "number",
@@ -793,20 +804,9 @@
             "type": "number",
             "description": "Total scheduled break time on this route, seconds. Absent = none."
           },
-          "workload": {
-            "type": "number",
-            "description": "Route balancing: this route's workload in\n`OptimizeStatus.workloadBalance.unit` (hours for working or driving\ntime, `distanceUnit` for distance, stops; a utilisation fraction, 1 =\nat the vehicle's limit, under the scaled form) and its deviation from\nthe mean it was balanced against (negative = below). Absent when the\nroute was not balanced."
-          },
-          "workloadDeviation": {
-            "type": "number"
-          },
           "workloadGroup": {
             "type": "string",
             "description": "Balancing per balance group (`workloadBalance.balance: \"groups\"`):\nthe group this route was balanced in. `workload` is then in the unit\nof that entry of `workloadBalance.groups`."
-          },
-          "excessStops": {
-            "type": "number",
-            "description": "Stops over the vehicle's `max_stops` cap. Absent = none."
           },
           "problemsCount": {
             "type": "number",
@@ -1016,13 +1016,13 @@
       "PlanProblemType": {
         "oneOf": [
           {
+            "const": "capacity"
+          },
+          {
             "const": "max_distance"
           },
           {
             "const": "max_stops"
-          },
-          {
-            "const": "capacity"
           },
           {
             "const": "vehicle_incompatible"
@@ -2108,13 +2108,13 @@
           "transfer_type": {
             "oneOf": [
               {
-                "const": "delivery"
+                "const": "depot"
               },
               {
                 "const": "pickup"
               },
               {
-                "const": "depot"
+                "const": "delivery"
               }
             ]
           },
@@ -2124,14 +2124,14 @@
           "no_break": {
             "type": "boolean"
           },
-          "load_class": {
-            "type": "string"
-          },
           "sequence_group": {
             "type": "string"
           },
           "sequence_rank": {
             "type": "number"
+          },
+          "load_class": {
+            "type": "string"
           },
           "delivery": {
             "oneOf": [
@@ -2176,10 +2176,10 @@
           "status": {
             "oneOf": [
               {
-                "const": "geocoded"
+                "const": "ungeocoded"
               },
               {
-                "const": "ungeocoded"
+                "const": "geocoded"
               }
             ],
             "description": "Whether the row's address resolved to a map location. Reported on\n`routing24_list_stops` rows; accepted and ignored on upsert (so a\nlisted row writes back unchanged)."
@@ -2247,15 +2247,22 @@
             "type": "number",
             "description": "Shift ends, seconds since midnight. Absent = open-ended: no\nshift-end limit at all, the strongest relaxation of the shift."
           },
+          "required": {
+            "type": "boolean"
+          },
           "available_count": {
             "type": "number"
           },
           "cost": {
             "$ref": "#/components/schemas/solver.VehicleCost"
           },
-          "start_late_s": {
+          "max_duration_s": {
             "type": "number",
-            "description": "Latest time the vehicle may start its shift (leave the depot),\ndistinct from tw_late_s (latest shift end). Absent = defaults to\ntw_late_s solver-side."
+            "description": "Max route duration, seconds. Absent = uncapped."
+          },
+          "max_distance": {
+            "type": "number",
+            "description": "Max route distance in the plan's display unit. Absent = uncapped."
           },
           "tags": {
             "type": "array",
@@ -2266,16 +2273,12 @@
           "max_reloads": {
             "type": "number"
           },
-          "max_duration_s": {
+          "start_late_s": {
             "type": "number",
-            "description": "Max route duration, seconds. Absent = uncapped."
+            "description": "Latest time the vehicle may start its shift (leave the depot),\ndistinct from tw_late_s (latest shift end). Absent = defaults to\ntw_late_s solver-side."
           },
           "max_overtime_s": {
             "type": "number"
-          },
-          "max_distance": {
-            "type": "number",
-            "description": "Max route distance in the plan's display unit. Absent = uncapped."
           },
           "break_rules": {
             "type": "array",
@@ -2305,9 +2308,6 @@
             "type": "number"
           },
           "approach_curbside": {
-            "type": "boolean"
-          },
-          "required": {
             "type": "boolean"
           },
           "required_count": {
@@ -2522,10 +2522,10 @@
           "status": {
             "oneOf": [
               {
-                "const": "geocoded"
+                "const": "ungeocoded"
               },
               {
-                "const": "ungeocoded"
+                "const": "geocoded"
               }
             ]
           }
@@ -2554,6 +2554,46 @@
       "StopPatch": {
         "type": "object",
         "properties": {
+          "area": {
+            "type": "string",
+            "description": "Where the address is: town, state, postcode and country as ONE string\n(\"Quinlan, TX 75474\"); there are no separate city, state or zip\nfields. It is geocoded with the address, and a changed `area` geocodes\nthe place again. A NEW `address` does not keep the stored `area`: send\nthe new place's area with it. `routing24_list_*` rows carry it, so a\nlisted row goes back through `routing24_upsert_stops`/`_depots`\nunchanged."
+          },
+          "address": {
+            "type": "string",
+            "description": "The WHOLE place the user named, spelling fixed — every part they wrote\n(building, tower, unit, street). Order words riding in the same line\n(\"pickup 2\", a quantity) are NOT part of the address and never become\none: they belong in the load fields. A decimal \"lat, lng\" literal\n(\"25.19882, 55.27939\") is a valid address: it pins that exact point,\nskips the geocoder and stays the row's label."
+          },
+          "id": {
+            "type": "string",
+            "description": "Caller-chosen business id — the name every other tool refers to,\nand REQUIRED on every upsert row (it is the upsert key). ONE row per\norder: never a dumping ground for leftover words (a load like\n\"pickup 1\" is the `pickup` field, not an id and not a second stop,\nand an id belongs in this field, never inside `address`)."
+          },
+          "pickup": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnitLoad"
+                }
+              }
+            ],
+            "description": "Load PICKED UP at this stop (taken on here, carried back to the depot\n— or, on a transfer pickup end, to the linked delivery). Same number-\nor-entries form as `delivery`."
+          },
+          "delivery": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnitLoad"
+                }
+              }
+            ],
+            "description": "Load DELIVERED to this stop (loaded at the depot, dropped here): a\nbare number, or an array of per-unit entries — `[{\"unit\": \"kg\",\n\"value\": 300}, {\"unit\": \"pallets\", \"value\": 2}]` — once the plan\nnames units. A unit you omit keeps its current value; value 0 zeroes\nit."
+          },
           "service_duration_s": {
             "type": "number"
           },
@@ -2578,13 +2618,13 @@
           "transfer_type": {
             "oneOf": [
               {
-                "const": "delivery"
+                "const": "depot"
               },
               {
                 "const": "pickup"
               },
               {
-                "const": "depot"
+                "const": "delivery"
               }
             ]
           },
@@ -2594,50 +2634,14 @@
           "no_break": {
             "type": "boolean"
           },
-          "load_class": {
-            "type": "string"
-          },
           "sequence_group": {
             "type": "string"
           },
           "sequence_rank": {
             "type": "number"
           },
-          "address": {
-            "type": "string",
-            "description": "The WHOLE place the user named, spelling fixed — every part they wrote\n(building, tower, unit, street). Order words riding in the same line\n(\"pickup 2\", a quantity) are NOT part of the address and never become\none: they belong in the load fields. A decimal \"lat, lng\" literal\n(\"25.19882, 55.27939\") is a valid address: it pins that exact point,\nskips the geocoder and stays the row's label."
-          },
-          "area": {
-            "type": "string",
-            "description": "Where the address is: town, state, postcode and country as ONE string\n(\"Quinlan, TX 75474\"); there are no separate city, state or zip\nfields. It is geocoded with the address, and a changed `area` geocodes\nthe place again. A NEW `address` does not keep the stored `area`: send\nthe new place's area with it. `routing24_list_*` rows carry it, so a\nlisted row goes back through `routing24_upsert_stops`/`_depots`\nunchanged."
-          },
-          "delivery": {
-            "oneOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UnitLoad"
-                }
-              }
-            ],
-            "description": "Load DELIVERED to this stop (loaded at the depot, dropped here): a\nbare number, or an array of per-unit entries — `[{\"unit\": \"kg\",\n\"value\": 300}, {\"unit\": \"pallets\", \"value\": 2}]` — once the plan\nnames units. A unit you omit keeps its current value; value 0 zeroes\nit."
-          },
-          "pickup": {
-            "oneOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UnitLoad"
-                }
-              }
-            ],
-            "description": "Load PICKED UP at this stop (taken on here, carried back to the depot\n— or, on a transfer pickup end, to the linked delivery). Same number-\nor-entries form as `delivery`."
+          "load_class": {
+            "type": "string"
           },
           "max_time_in_vehicle_s": {
             "type": "integer",
@@ -2647,17 +2651,13 @@
             "type": "integer",
             "minimum": 0
           },
-          "id": {
-            "type": "string",
-            "description": "Caller-chosen business id — the name every other tool refers to,\nand REQUIRED on every upsert row (it is the upsert key). ONE row per\norder: never a dumping ground for leftover words (a load like\n\"pickup 1\" is the `pickup` field, not an id and not a second stop,\nand an id belongs in this field, never inside `address`)."
-          },
           "status": {
             "oneOf": [
               {
-                "const": "geocoded"
+                "const": "ungeocoded"
               },
               {
-                "const": "ungeocoded"
+                "const": "geocoded"
               }
             ],
             "description": "Whether the row's address resolved to a map location. Reported on\n`routing24_list_stops` rows; accepted and ignored on upsert (so a\nlisted row writes back unchanged)."
@@ -2739,6 +2739,17 @@
       "DepotPatch": {
         "type": "object",
         "properties": {
+          "area": {
+            "type": "string",
+            "description": "Where the address is: town, state, postcode and country as ONE string\n(\"Quinlan, TX 75474\"); there are no separate city, state or zip\nfields. It is geocoded with the address, and a changed `area` geocodes\nthe place again. A NEW `address` does not keep the stored `area`: send\nthe new place's area with it. `routing24_list_*` rows carry it, so a\nlisted row goes back through `routing24_upsert_stops`/`_depots`\nunchanged."
+          },
+          "address": {
+            "type": "string",
+            "description": "The WHOLE place the user named, spelling fixed — every part they wrote\n(building, tower, unit, street). Order words riding in the same line\n(\"pickup 2\", a quantity) are NOT part of the address and never become\none: they belong in the load fields. A decimal \"lat, lng\" literal\n(\"25.19882, 55.27939\") is a valid address: it pins that exact point,\nskips the geocoder and stays the row's label."
+          },
+          "id": {
+            "type": "string"
+          },
           "service_duration_s": {
             "type": "number",
             "description": "Handling time at the depot, seconds. Absent = none."
@@ -2746,24 +2757,13 @@
           "no_break": {
             "type": "boolean"
           },
-          "address": {
-            "type": "string",
-            "description": "The WHOLE place the user named, spelling fixed — every part they wrote\n(building, tower, unit, street). Order words riding in the same line\n(\"pickup 2\", a quantity) are NOT part of the address and never become\none: they belong in the load fields. A decimal \"lat, lng\" literal\n(\"25.19882, 55.27939\") is a valid address: it pins that exact point,\nskips the geocoder and stays the row's label."
-          },
-          "area": {
-            "type": "string",
-            "description": "Where the address is: town, state, postcode and country as ONE string\n(\"Quinlan, TX 75474\"); there are no separate city, state or zip\nfields. It is geocoded with the address, and a changed `area` geocodes\nthe place again. A NEW `address` does not keep the stored `area`: send\nthe new place's area with it. `routing24_list_*` rows carry it, so a\nlisted row goes back through `routing24_upsert_stops`/`_depots`\nunchanged."
-          },
-          "id": {
-            "type": "string"
-          },
           "status": {
             "oneOf": [
               {
-                "const": "geocoded"
+                "const": "ungeocoded"
               },
               {
-                "const": "ungeocoded"
+                "const": "geocoded"
               }
             ]
           },
@@ -2837,17 +2837,62 @@
           "id": {
             "type": "string"
           },
+          "required": {
+            "type": "boolean"
+          },
+          "capacity": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnitLoad"
+                }
+              }
+            ],
+            "description": "What one vehicle of this type carries, in the same units as the stops'\nloads: a bare number, or an array of per-unit entries (`[{\"unit\":\n\"pallets\", \"value\": 10}, {\"unit\": \"kg\", \"value\": 800}]`) once the\nplan names units. Absent = unlimited."
+          },
           "available_count": {
             "type": "number"
           },
           "cost": {
             "$ref": "#/components/schemas/solver.VehicleCost"
           },
+          "start_depot_id": {
+            "type": "string",
+            "description": "Business id of the start/finish depot (see `routing24_upsert_vehicles`)."
+          },
+          "end_depot_id": {
+            "type": "string"
+          },
           "tags": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "force_allow_sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stop ids this vehicle type may serve even when tags forbid it — a\nPERMISSION override, not a reservation: other compatible vehicles can\nstill take the stop. Precedence per vehicle: force_deny_sites beats\nforce_allow_sites beats the tag rule. To make a stop exclusive to one\nvehicle, use tags (required_tags on the stop + that tag on only this\nvehicle) or force_deny_sites on every other vehicle."
+          },
+          "force_deny_sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stop ids this vehicle type must never serve (beats force_allow_sites and tags)."
+          },
+          "reload_depots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Depot ids where mid-route reloads may happen (multi-trip). Omitted =\nsingle-trip unless `max_reloads` is set (then the home depot is used);\npair with `max_reloads` to cap trips."
           },
           "max_reloads": {
             "type": "number"
@@ -2882,9 +2927,6 @@
           "approach_curbside": {
             "type": "boolean"
           },
-          "required": {
-            "type": "boolean"
-          },
           "required_count": {
             "type": "number"
           },
@@ -2893,48 +2935,6 @@
           },
           "max_stops": {
             "type": "number"
-          },
-          "capacity": {
-            "oneOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UnitLoad"
-                }
-              }
-            ],
-            "description": "What one vehicle of this type carries, in the same units as the stops'\nloads: a bare number, or an array of per-unit entries (`[{\"unit\":\n\"pallets\", \"value\": 10}, {\"unit\": \"kg\", \"value\": 800}]`) once the\nplan names units. Absent = unlimited."
-          },
-          "force_allow_sites": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Stop ids this vehicle type may serve even when tags forbid it — a\nPERMISSION override, not a reservation: other compatible vehicles can\nstill take the stop. Precedence per vehicle: force_deny_sites beats\nforce_allow_sites beats the tag rule. To make a stop exclusive to one\nvehicle, use tags (required_tags on the stop + that tag on only this\nvehicle) or force_deny_sites on every other vehicle."
-          },
-          "force_deny_sites": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Stop ids this vehicle type must never serve (beats force_allow_sites and tags)."
-          },
-          "reload_depots": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Depot ids where mid-route reloads may happen (multi-trip). Omitted =\nsingle-trip unless `max_reloads` is set (then the home depot is used);\npair with `max_reloads` to cap trips."
-          },
-          "start_depot_id": {
-            "type": "string",
-            "description": "Business id of the start/finish depot (see `routing24_upsert_vehicles`)."
-          },
-          "end_depot_id": {
-            "type": "string"
           },
           "tw_early_s": {
             "oneOf": [
@@ -2956,16 +2956,6 @@
               }
             ]
           },
-          "start_late_s": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "number"
-              }
-            ]
-          },
           "max_duration_s": {
             "oneOf": [
               {
@@ -2977,6 +2967,16 @@
             ]
           },
           "max_distance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "start_late_s": {
             "oneOf": [
               {
                 "type": "null"
@@ -3242,10 +3242,10 @@
                 "status": {
                   "oneOf": [
                     {
-                      "const": "geocoded"
+                      "const": "ungeocoded"
                     },
                     {
-                      "const": "ungeocoded"
+                      "const": "geocoded"
                     }
                   ]
                 },
@@ -3403,13 +3403,13 @@
           "route_direction": {
             "oneOf": [
               {
-                "const": "off"
-              },
-              {
                 "const": "depots"
               },
               {
                 "const": "farthest_first"
+              },
+              {
+                "const": "off"
               }
             ],
             "description": "Route direction preference, the ONLY way to give routes a direction.\n`depots`: each route works its way from its start depot toward its\nend depot and does not return to an area it has left.\n`farthest_first`: each route drives to its farthest orders first and\nserves the rest on the way back. `off` (default): none. One setting\nfor every route, nothing per order; it still serves every order. No\ncompass: the direction follows each vehicle's depots (result:\n`vehicle_directions`)."
@@ -3423,7 +3423,7 @@
           "balance": {
             "oneOf": [
               {
-                "const": "off"
+                "const": "distance"
               },
               {
                 "const": "duration"
@@ -3432,10 +3432,10 @@
                 "const": "driving"
               },
               {
-                "const": "distance"
+                "const": "stops"
               },
               {
-                "const": "stops"
+                "const": "off"
               }
             ],
             "description": "What to even out over the vehicles in use: `off` = no balancing (a\nvehicle's `required` / `required_count` floor still applies), `duration` = working\ntime, `driving` = driving time only, `distance`, `stops`."
@@ -3492,7 +3492,7 @@
           "balance": {
             "oneOf": [
               {
-                "const": "off"
+                "const": "distance"
               },
               {
                 "const": "duration"
@@ -3501,10 +3501,10 @@
                 "const": "driving"
               },
               {
-                "const": "distance"
+                "const": "stops"
               },
               {
-                "const": "stops"
+                "const": "off"
               }
             ],
             "description": "What to even out over the vehicles in use: `off` = no balancing (a\nvehicle's `required` / `required_count` floor still applies), `duration` = working\ntime, `driving` = driving time only, `distance`, `stops`."
@@ -3647,13 +3647,13 @@
           "route_direction": {
             "oneOf": [
               {
-                "const": "off"
-              },
-              {
                 "const": "depots"
               },
               {
                 "const": "farthest_first"
+              },
+              {
+                "const": "off"
               }
             ],
             "description": "Route direction preference: `off`, `depots` (start depot to end\ndepot) or `farthest_first`."
@@ -3686,7 +3686,7 @@
           "balance": {
             "oneOf": [
               {
-                "const": "off"
+                "const": "distance"
               },
               {
                 "const": "duration"
@@ -3695,10 +3695,10 @@
                 "const": "driving"
               },
               {
-                "const": "distance"
+                "const": "stops"
               },
               {
-                "const": "stops"
+                "const": "off"
               }
             ]
           },
@@ -3743,7 +3743,7 @@
           "balance": {
             "oneOf": [
               {
-                "const": "off"
+                "const": "distance"
               },
               {
                 "const": "duration"
@@ -3752,10 +3752,10 @@
                 "const": "driving"
               },
               {
-                "const": "distance"
+                "const": "stops"
               },
               {
-                "const": "stops"
+                "const": "off"
               }
             ]
           },
@@ -3843,19 +3843,19 @@
           "page": {
             "oneOf": [
               {
-                "const": "stops"
+                "const": "depots"
               },
               {
-                "const": "depots"
+                "const": "vehicles"
+              },
+              {
+                "const": "stops"
               },
               {
                 "const": "home"
               },
               {
                 "const": "plans"
-              },
-              {
-                "const": "vehicles"
               },
               {
                 "const": "optimize"
@@ -3921,10 +3921,10 @@
           "kind": {
             "oneOf": [
               {
-                "const": "solution"
+                "const": "plan"
               },
               {
-                "const": "plan"
+                "const": "solution"
               }
             ],
             "description": "`solution` = optimized routes workbook; `plan` = plan data workbook."

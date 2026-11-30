@@ -77,7 +77,7 @@ type OptimizeStatus = {
     driftFromOptimized?: OptimizedDrift;  // Drift vs the last full optimization (absent while a solve runs).
     changedSincePreviousSolve?: SolveChangeReport;  // What the last optimization changed against the one before it; see {@link SolveChangeReport}. Absent on a first optimization, while a solve runs, and when the one before was saved without its routes.
     directionBreaks?: number;  // Route direction preference, of the last optimization: the places where a route goes against its direction because another constraint (a time window) won there. 0 = the direction holds on every route. Absent when that optimization ran without the setting or no vehicle had a direction; a change of the setting shows at the next one.
-    workloadBalance?: { balance: "off" | "duration" | "driving" | "distance" | "stops" | "groups"; scaled: boolean; unit?: "stops" | "km" | "mi" | "h" | "utilisation"; mean?: number; maxDeviation?: number; tolerance?: number; unitCost?: number; balanceCost: number; unassignedVehiclesCost: number; unassignedVehicles: number; groups?: ({ name: string; balance: "duration" | "driving" | "distance" | "stops"; scaled: boolean; unit: "stops" | "km" | "mi" | "h" | "utilisation"; mean: number; maxDeviation: number; members: number; unassigned: number; unitCost: number })[]; unusableRequired?: { vehicleId: string; constraint?: string }[] };  // Route balancing of the last solve; absent when it was off and no vehicle floor was set.
+    workloadBalance?: { balance: "distance" | "duration" | "driving" | "stops" | "off" | "groups"; scaled: boolean; unit?: "stops" | "km" | "mi" | "h" | "utilisation"; mean?: number; maxDeviation?: number; tolerance?: number; unitCost?: number; balanceCost: number; unassignedVehiclesCost: number; unassignedVehicles: number; groups?: ({ name: string; balance: "distance" | "duration" | "driving" | "stops"; scaled: boolean; unit: "stops" | "km" | "mi" | "h" | "utilisation"; mean: number; maxDeviation: number; members: number; unassigned: number; unitCost: number })[]; unusableRequired?: { vehicleId: string; constraint?: string }[] };  // Route balancing of the last solve; absent when it was off and no vehicle floor was set.
     error?: string;
     planUuid?: string;  // The plan the call acted on. EXTERNAL (MCP) surface only — the in-app chat drives one loaded plan, so the handler omits it there. A handle in a result reads to a weak model as a handle to pass back: one echoed it into every following call and spent the turn on unknown-field rejections (llm-planuuid-err). No input anywhere takes it.
     complete?: boolean;  // True when the solution leaves no required stop unassigned. Whether the optimization ran to its end is `phase`.
@@ -109,6 +109,9 @@ type StatusInput = {
 type RouteBrief = {
     cost?: RouteCost;  // Economic cost of this route (absent on pre-feature solutions).
     distance: number;  // Total travel distance of the route, in `distanceUnit`.
+    workload?: number;  // Route balancing: this route's workload in `OptimizeStatus.workloadBalance.unit` (hours for working or driving time, `distanceUnit` for distance, stops; a utilisation fraction, 1 = at the vehicle's limit, under the scaled form) and its deviation from the mean it was balanced against (negative = below). Absent when the route was not balanced.
+    workloadDeviation?: number;
+    excessStops?: number;  // Stops over the vehicle's `max_stops` cap. Absent = none.
     route: number;  // 1-based route number, matching the on-screen order — the SAME number every route-addressed tool takes (`routing24_route`, `routing24_reoptimize_route`, the `routing24_edit_*` `to_route`/`route`/ `target`/`sources` fields). Numbers renumber after `routing24_edit_remove_routes`; re-read them from the returned state.
     vehicleId?: string;  // Id of the vehicle serving this route.
     stopCount: number;  // Count of site stops served (the depot start/end are excluded).
@@ -116,10 +119,7 @@ type RouteBrief = {
     feasible?: boolean;  // True when every constraint on this route is satisfied.
     breakCount?: number;  // Scheduled driver-break stops on this route (they appear in `stops` with type `break`). Absent = none — legitimate when the route's total driving stays under the rule's trigger.
     breakDurationS?: number;  // Total scheduled break time on this route, seconds. Absent = none.
-    workload?: number;  // Route balancing: this route's workload in `OptimizeStatus.workloadBalance.unit` (hours for working or driving time, `distanceUnit` for distance, stops; a utilisation fraction, 1 = at the vehicle's limit, under the scaled form) and its deviation from the mean it was balanced against (negative = below). Absent when the route was not balanced.
-    workloadDeviation?: number;
     workloadGroup?: string;  // Balancing per balance group (`workloadBalance.balance: "groups"`): the group this route was balanced in. `workload` is then in the unit of that entry of `workloadBalance.groups`.
-    excessStops?: number;  // Stops over the vehicle's `max_stops` cap. Absent = none.
     problemsCount?: number;  // Constraint-problem markers on this route (0 = feasible); read the problems themselves from `routing24_route`.
 };
 ```
@@ -140,11 +140,11 @@ type SolutionCost = {
 // `quantity` (2-decimal rounding; a force-placed stop on a restricted leg may
 // legitimately price below that — `amount` wins).
 type CostComponent = {
-    kind: "duration" | "distance" | "fixed" | "overtime" | "stop" | "rideOvertime" | "loadDistance" | "other";  // `fixed` per-use vehicle cost; `distance` travel priced per mi/km; `duration` route time priced per hour, EXCLUDING the overtime premium — `overtime` (the surcharge for hours past the regular limit) is its own line, so lines always sum to `total`; `stop` per-visit fees; `rideOvertime` linked orders' ride time inside their overtime band; `loadDistance` carriage (load on board × leg length); `other` unattributed remainder (rare — solutions saved by older app versions).
+    kind: "fixed" | "distance" | "duration" | "stop" | "loadDistance" | "overtime" | "rideOvertime" | "other";  // `fixed` per-use vehicle cost; `distance` travel priced per mi/km; `duration` route time priced per hour, EXCLUDING the overtime premium — `overtime` (the surcharge for hours past the regular limit) is its own line, so lines always sum to `total`; `stop` per-visit fees; `rideOvertime` linked orders' ride time inside their overtime band; `loadDistance` carriage (load on board × leg length); `other` unattributed remainder (rare — solutions saved by older app versions).
     amount: number;  // Money — an addend of the parent `total`. Report this.
     rate?: number;  // Effective per-`unit` rate the solve used (on `routing24_route` costs only) — the authored rate at the engine's fixed-point step (1e-6 per wire unit), rounded to 2 decimals here, so it normally equals the vehicle's configured value. See `defaultRate` before presenting it as configured.
     quantity?: number;  // Billed quantity, in `unit`.
-    unit?: "km" | "mi" | "h" | "stop" | "load-mi" | "load-km";  // Unit of `quantity` (and denominator of `rate`). Distance units are the SOLVE-TIME display unit; `load-mi`/`load-km` = load unit × mile/km.
+    unit?: "stop" | "km" | "mi" | "h" | "load-mi" | "load-km";  // Unit of `quantity` (and denominator of `rate`). Distance units are the SOLVE-TIME display unit; `load-mi`/`load-km` = load unit × mile/km.
     defaultRate?: true;  // The `rate` is an engine DEFAULT — the matching vehicle cost field is blank in the app, the engine supplied the value (see {@link VehicleEffectiveRates}.`defaultRates`). Call it a default; never present it as a cost the user configured.
 };
 ```
@@ -181,7 +181,7 @@ type VehicleEffectiveRates = {
     overtime?: number;
     rideOvertime?: number;
     loadDistance?: number;
-    defaultRates?: ("duration" | "distance" | "overtime")[];  // Rates the ENGINE supplied — the vehicle's matching cost field is blank in the app: `distance` and `duration` when the fleet is unpriced (the defaults of 1 per mile/km and 1 per hour), `overtime` when overtime is allowed but unpriced (priced at the vehicle's hourly rate, else a nominal 1/hour). Call these defaults; never present one as a cost the user configured.
+    defaultRates?: ("distance" | "duration" | "overtime")[];  // Rates the ENGINE supplied — the vehicle's matching cost field is blank in the app: `distance` and `duration` when the fleet is unpriced (the defaults of 1 per mile/km and 1 per hour), `overtime` when overtime is allowed but unpriced (priced at the vehicle's hourly rate, else a nominal 1/hour). Call these defaults; never present one as a cost the user configured.
 };
 ```
 ```ts
@@ -374,7 +374,7 @@ type RouteCost = {
 ```ts
 // One constraint problem (common.fbs `Problem`).
 type PlanProblem = {
-    type: "max_distance" | "max_stops" | "capacity" | "vehicle_incompatible" | "unreachable" | "time_window" | "max_duration" | "depot_time_window" | "shift_window" | "precedence" | "driving_allowance" | "break_schedule" | "break_location" | "sequence" | "incompatible_load_class" | "shelf_life" | "field_not_applicable";
+    type: "capacity" | "max_distance" | "max_stops" | "vehicle_incompatible" | "unreachable" | "time_window" | "max_duration" | "depot_time_window" | "shift_window" | "precedence" | "driving_allowance" | "break_schedule" | "break_location" | "sequence" | "incompatible_load_class" | "shelf_life" | "field_not_applicable";
     amount?: number;  // How far over the constraint (see {@link PlanProblemType} for units).
     dimension?: number;  // Capacity dimension index (`capacity` problems only).
     classes?: string[];  // Conflicting load-class names (`incompatible_load_class` only).
@@ -752,14 +752,15 @@ type ListDepotsResult = {
 type VehicleRow = {
     tw_early_s?: number;  // Shift starts, seconds since midnight. Absent = no earliest start.
     tw_late_s?: number;  // Shift ends, seconds since midnight. Absent = open-ended: no shift-end limit at all, the strongest relaxation of the shift.
+    required?: boolean;  // PRO: Route balancing
     available_count?: number;
     cost?: { fixed?: number; distance?: number; duration?: number; stop?: number; overtime?: number; ride_overtime?: number; load_distance?: number };  // PRO: Load-distance cost (cost per load-km) (cost.load_distance), Max time in vehicle (shelf life) (cost.ride_overtime), Overtime cost per hour (cost.overtime)
-    start_late_s?: number;  // Latest time the vehicle may start its shift (leave the depot), distinct from tw_late_s (latest shift end). Absent = defaults to tw_late_s solver-side.
+    max_duration_s?: number;  // PRO: Max duration — Max route duration, seconds. Absent = uncapped.
+    max_distance?: number;  // PRO: Max distance — Max route distance in the plan's display unit. Absent = uncapped.
     tags?: string[];  // PRO: Skills (vehicle & order tags)
     max_reloads?: number;
-    max_duration_s?: number;  // PRO: Max duration — Max route duration, seconds. Absent = uncapped.
+    start_late_s?: number;  // Latest time the vehicle may start its shift (leave the depot), distinct from tw_late_s (latest shift end). Absent = defaults to tw_late_s solver-side.
     max_overtime_s?: number;  // PRO: Max overtime
-    max_distance?: number;  // PRO: Max distance — Max route distance in the plan's display unit. Absent = uncapped.
     break_rules?: { max_driving_s?: number; duration_s?: number; split_first_s?: number; split_second_s?: number; service_counts?: boolean }[];  // PRO: Driver breaks & driving limits
     fixed_breaks?: { tw_early_s?: number; tw_late_s?: number; duration_s?: number }[];  // PRO: Driver breaks & driving limits
     period_driving_limit_s?: number;  // PRO: Driver breaks & driving limits
@@ -767,7 +768,6 @@ type VehicleRow = {
     no_mix_load_classes?: { classes: string[] }[];  // PRO: Product segregation (load classes)
     speed_factor?: number;
     approach_curbside?: boolean;
-    required?: boolean;  // PRO: Route balancing
     required_count?: number;  // PRO: Route balancing
     workload_group?: string;  // PRO: Route balancing
     max_stops?: number;  // PRO: Max stops
@@ -816,7 +816,7 @@ type GeocodeAddressRow = {
 // address with the user. A row whose `address`+`area` pair the plan already located comes
 // back `status: "geocoded"` with no `matched`. No coordinates are returned.
 type GeocodeAddressesResult = {
-    rows: ({ address: string; area?: string; status: "geocoded" | "ungeocoded"; matched?: string })[];
+    rows: ({ address: string; area?: string; status: "ungeocoded" | "geocoded"; matched?: string })[];
     addressDiagnostics?: AddressDiagnostics;  // Present only when rows did not resolve, or resolved far from the plan.
 };
 ```
@@ -850,7 +850,7 @@ create a plan and never delete anything; the changes affect the NEXT solve
 ```ts
 // Input for `routing24_upsert_stops`.
 type UpsertStopsInput = {
-    stops: ({ service_duration_s?: number; priority?: number; required_tags?: string[]; forbidden_tags?: string[]; group?: string; transfer_type?: "delivery" | "pickup" | "depot"; transfer_id?: string; no_break?: boolean; load_class?: string; sequence_group?: string; sequence_rank?: number; address?: string; area?: string; delivery?: number | { unit: string; value: number }[]; pickup?: number | { unit: string; value: number }[]; max_time_in_vehicle_s?: integer; max_ride_overtime_s?: integer; id: string; status?: "geocoded" | "ungeocoded"; tw_early_s?: null | number; tw_late_s?: null | number; release_time_s?: null | number; coordinates?: { lat: number; lng: number } })[];  // min 1
+    stops: ({ area?: string; address?: string; id: string; pickup?: number | { unit: string; value: number }[]; delivery?: number | { unit: string; value: number }[]; service_duration_s?: number; priority?: number; required_tags?: string[]; forbidden_tags?: string[]; group?: string; transfer_type?: "depot" | "pickup" | "delivery"; transfer_id?: string; no_break?: boolean; sequence_group?: string; sequence_rank?: number; load_class?: string; max_time_in_vehicle_s?: integer; max_ride_overtime_s?: integer; status?: "ungeocoded" | "geocoded"; tw_early_s?: null | number; tw_late_s?: null | number; release_time_s?: null | number; coordinates?: { lat: number; lng: number } })[];  // min 1
 };
 ```
 ```ts
@@ -863,7 +863,7 @@ type UpsertVehiclesInput = {
 ```ts
 // Input for `routing24_upsert_depots`.
 type UpsertDepotsInput = {
-    depots: ({ service_duration_s?: number; no_break?: boolean; address?: string; area?: string; id: string; status?: "geocoded" | "ungeocoded"; tw_early_s?: null | number; tw_late_s?: null | number; coordinates?: { lat: number; lng: number } })[];  // min 1
+    depots: ({ area?: string; address?: string; id: string; service_duration_s?: number; no_break?: boolean; status?: "ungeocoded" | "geocoded"; tw_early_s?: null | number; tw_late_s?: null | number; coordinates?: { lat: number; lng: number } })[];  // min 1
 };
 ```
 ```ts
@@ -889,18 +889,18 @@ type StopRow = {
     required_tags?: string[];  // PRO: Skills (vehicle & order tags)
     forbidden_tags?: string[];  // PRO: Skills (vehicle & order tags)
     group?: string;  // PRO: Alternative order groups, Alternative pickup/delivery locations
-    transfer_type?: "delivery" | "pickup" | "depot";  // PRO: Pickup & delivery (transfers)
+    transfer_type?: "depot" | "pickup" | "delivery";  // PRO: Pickup & delivery (transfers)
     transfer_id?: string;  // PRO: Pickup & delivery (transfers)
     no_break?: boolean;
-    load_class?: string;  // PRO: Product segregation (load classes)
     sequence_group?: string;  // PRO: Order sequences
     sequence_rank?: number;  // PRO: Order sequences
+    load_class?: string;  // PRO: Product segregation (load classes)
     delivery?: number | { unit: string; value: number }[];  // Load DELIVERED to this stop (loaded at the depot, dropped here): a bare number, or an array of per-unit entries — `[{"unit": "kg", "value": 300}, {"unit": "pallets", "value": 2}]` — once the plan names units. A unit you omit keeps its current value; value 0 zeroes it.
     pickup?: number | { unit: string; value: number }[];  // Load PICKED UP at this stop (taken on here, carried back to the depot — or, on a transfer pickup end, to the linked delivery). Same number- or-entries form as `delivery`.
     max_time_in_vehicle_s?: integer;  // PRO: Max time in vehicle (shelf life) — >= 0
     max_ride_overtime_s?: integer;  // PRO: Max time in vehicle (shelf life) — >= 0
     id: string;  // Caller-chosen business id — the name every other tool refers to, and REQUIRED on every upsert row (it is the upsert key). ONE row per order: never a dumping ground for leftover words (a load like "pickup 1" is the `pickup` field, not an id and not a second stop, and an id belongs in this field, never inside `address`).
-    status?: "geocoded" | "ungeocoded";  // Whether the row's address resolved to a map location. Reported on `routing24_list_stops` rows; accepted and ignored on upsert (so a listed row writes back unchanged).
+    status?: "ungeocoded" | "geocoded";  // Whether the row's address resolved to a map location. Reported on `routing24_list_stops` rows; accepted and ignored on upsert (so a listed row writes back unchanged).
 };
 ```
 ```ts
@@ -917,7 +917,7 @@ type DepotRow = {
     tw_late_s?: number;  // Closes at, seconds since midnight. Absent = open-ended: the depot never closes and the return-by-close constraint is fully lifted.
     no_break?: boolean;
     id: string;
-    status?: "geocoded" | "ungeocoded";
+    status?: "ungeocoded" | "geocoded";
 };
 ```
 ```ts
@@ -1182,12 +1182,12 @@ type PlanSettingsPatch = {
     incompatible_load_classes?: null | { classes: string[] }[];  // Plan-wide "Do not mix" groups of stop `load_class` names, on top of each vehicle's own `no_mix_load_classes`: REPLACES the list; `[]` or null clears it.
     workload?: WorkloadSettingsPatch;  // Route balancing with ONE setting for every vehicle: all of them are balanced with each other, whatever their `workload_group`. Fields omitted keep their values. Not together with `workload_groups`.
     workload_groups?: null | WorkloadGroupPatch[];  // Route balancing PER BALANCE GROUP, instead of `workload`: each entry balances the vehicles whose `workload_group` is its `name` among themselves, with its own measure, strength and prices. A vehicle in no listed group is NOT balanced. PATCH by `name`: entries not sent keep their settings, `balance: "off"` removes a group's balancing, null clears every group. With `workload` balancing every vehicle, send `workload: {balance: "off"}` in the same call.
-    route_direction?: "off" | "depots" | "farthest_first";  // STARTER: Route direction preference — Route direction preference, the ONLY way to give routes a direction. `depots`: each route works its way from its start depot toward its end depot and does not return to an area it has left. `farthest_first`: each route drives to its farthest orders first and serves the rest on the way back. `off` (default): none. One setting for every route, nothing per order; it still serves every order. No compass: the direction follows each vehicle's depots (result: `vehicle_directions`).
+    route_direction?: "depots" | "farthest_first" | "off";  // STARTER: Route direction preference — Route direction preference, the ONLY way to give routes a direction. `depots`: each route works its way from its start depot toward its end depot and does not return to an area it has left. `farthest_first`: each route drives to its farthest orders first and serves the rest on the way back. `off` (default): none. One setting for every route, nothing per order; it still serves every order. No compass: the direction follows each vehicle's depots (result: `vehicle_directions`).
 };
 ```
 ```ts
 type WorkloadSettingsPatch = {
-    balance?: "off" | "duration" | "driving" | "distance" | "stops";  // What to even out over the vehicles in use: `off` = no balancing (a vehicle's `required` / `required_count` floor still applies), `duration` = working time, `driving` = driving time only, `distance`, `stops`.
+    balance?: "distance" | "duration" | "driving" | "stops" | "off";  // What to even out over the vehicles in use: `off` = no balancing (a vehicle's `required` / `required_count` floor still applies), `duration` = working time, `driving` = driving time only, `distance`, `stops`.
     strength?: "loose" | "normal" | "strict";  // How hard the work is evened out: a tenth, a third (default) or nine tenths of the cheapest vehicle's own rate per unit of imbalance beyond the free band.
     scaled?: boolean;  // Balance each vehicle's share of its own limit for the resource (`max_duration_s` / `period_driving_limit_s` / `max_distance` / `max_stops`) instead of the amount, so a 4 h shift next to 8 h shifts gets half their work; every vehicle then needs that limit.
     tolerance?: null | number;  // Free band around the average as a fraction, 0..0.99 (default 0.1); null restores the default.
@@ -1197,7 +1197,7 @@ type WorkloadSettingsPatch = {
 ```ts
 // One balance group's balancing, patched by `name`.
 type WorkloadGroupPatch = {
-    balance?: "off" | "duration" | "driving" | "distance" | "stops";  // What to even out over the vehicles in use: `off` = no balancing (a vehicle's `required` / `required_count` floor still applies), `duration` = working time, `driving` = driving time only, `distance`, `stops`.
+    balance?: "distance" | "duration" | "driving" | "stops" | "off";  // What to even out over the vehicles in use: `off` = no balancing (a vehicle's `required` / `required_count` floor still applies), `duration` = working time, `driving` = driving time only, `distance`, `stops`.
     strength?: "loose" | "normal" | "strict";  // How hard the work is evened out: a tenth, a third (default) or nine tenths of the cheapest vehicle's own rate per unit of imbalance beyond the free band.
     scaled?: boolean;  // Balance each vehicle's share of its own limit for the resource (`max_duration_s` / `period_driving_limit_s` / `max_distance` / `max_stops`) instead of the amount, so a 4 h shift next to 8 h shifts gets half their work; every vehicle then needs that limit.
     tolerance?: null | number;  // Free band around the average as a fraction, 0..0.99 (default 0.1); null restores the default.
@@ -1225,13 +1225,13 @@ type PlanSettingsDoc = {
     workload: WorkloadSettingsDoc;  // The one setting that balances every vehicle with every other; `balance: "off"` while `workload_groups` balances per group.
     workload_groups: WorkloadGroupDoc[];  // Balancing per balance group: one entry per group that balances. Empty = not balancing per group. While it has entries, a vehicle in no listed group is not balanced.
     vehicle_workload_groups: string[];  // The `workload_group` names the plan's vehicles carry: the groups `workload_groups` can balance.
-    route_direction: "off" | "depots" | "farthest_first";  // Route direction preference: `off`, `depots` (start depot to end depot) or `farthest_first`.
+    route_direction: "depots" | "farthest_first" | "off";  // Route direction preference: `off`, `depots` (start depot to end depot) or `farthest_first`.
     vehicle_directions: VehicleDirectionDoc[];  // Per vehicle, how its depots lie and which `route_direction` values give it a direction. A vehicle a value gives none runs as with `off`.
 };
 ```
 ```ts
 type WorkloadSettingsDoc = {
-    balance: "off" | "duration" | "driving" | "distance" | "stops";
+    balance: "distance" | "duration" | "driving" | "stops" | "off";
     strength: "loose" | "normal" | "strict";
     scaled: boolean;
     tolerance: number;
@@ -1241,7 +1241,7 @@ type WorkloadSettingsDoc = {
 ```
 ```ts
 type WorkloadGroupDoc = {
-    balance: "off" | "duration" | "driving" | "distance" | "stops";
+    balance: "distance" | "duration" | "driving" | "stops" | "off";
     strength: "loose" | "normal" | "strict";
     scaled: boolean;
     tolerance: number;
@@ -1278,7 +1278,7 @@ Modifies nothing.
 type ExportExcelResult = {
     exported: boolean;
     fileName?: string;  // The browser download's file name.
-    kind?: "solution" | "plan";  // `solution` = optimized routes workbook; `plan` = plan data workbook.
+    kind?: "plan" | "solution";  // `solution` = optimized routes workbook; `plan` = plan data workbook.
     error?: string;
 };
 ```
@@ -1289,7 +1289,7 @@ menu. `stops` is the Orders page; `plans` is My Plans.
 ```ts
 // Input for `routing24_open_page`.
 type OpenPageInput = {
-    page: "stops" | "depots" | "home" | "plans" | "vehicles" | "optimize";  // The app page to open ("stops" is the Orders page).
+    page: "depots" | "vehicles" | "stops" | "home" | "plans" | "optimize";  // The app page to open ("stops" is the Orders page).
 };
 ```
 
