@@ -1,6 +1,6 @@
 # Routing24 route optimizer — API reference
 
-> Generated from Routing24's own types (skill version 10.3.0). The
+> Generated from Routing24's own types (skill version 11.0.0). The
 > always-current copy is served at https://routing24.com/llms.txt.
 
 The `routing24_*` tools, one section per tool. The shapes are the same
@@ -92,6 +92,8 @@ type OptimizeStatus = {
     rev?: number;  // Plan drift counter: bumps on EVERY recorded plan mutation (yours, the user's, another assistant's). Moved since your last call and `lastEditBy` isn't you → re-read before editing. Tab-session-scoped: going backwards also means re-read.
     lastEditAt?: number;
     lastEditBy?: string;  // 'user', 'chat', or an assistant's client name.
+    accountPlan?: string;  // Present ONLY when the account's plan does not include every feature: the plan, the features above it with their fields, the free optimizations left that allow them, and the upgrade link. Read it before writing or naming such a feature.
+    paidFeatures?: PaidFeatureReport;  // Present ONCE, in the first status that reports the optimization you started as over, when the plan holds features above the account's plan: the report of that optimization's start, again. Tell the user what its `tellUser` says in the answer about the optimization.
 };
 ```
 ```ts
@@ -851,6 +853,7 @@ create a plan and never delete anything; the changes affect the NEXT solve
 // Input for `routing24_upsert_stops`.
 type UpsertStopsInput = {
     stops: ({ area?: string; address?: string; id: string; pickup?: number | { unit: string; value: number }[]; delivery?: number | { unit: string; value: number }[]; service_duration_s?: number; priority?: number; required_tags?: string[]; forbidden_tags?: string[]; group?: string; transfer_type?: "depot" | "pickup" | "delivery"; transfer_id?: string; no_break?: boolean; sequence_group?: string; sequence_rank?: number; load_class?: string; max_time_in_vehicle_s?: integer; max_ride_overtime_s?: integer; status?: "ungeocoded" | "geocoded"; tw_early_s?: null | number; tw_late_s?: null | number; release_time_s?: null | number; coordinates?: { lat: number; lng: number } })[];  // min 1
+    use_paid_features?: string[];  // Features above the account's plan that the user agreed, in this conversation, to use: the names a refused write lists (e.g. `["Skills"]`). Send it only after the user said yes to that feature. A write that sets such a feature without it changes nothing and says what to tell the user.
 };
 ```
 ```ts
@@ -858,6 +861,7 @@ type UpsertStopsInput = {
 // depot business ids and may be omitted when the plan has exactly one depot.
 type UpsertVehiclesInput = {
     vehicles: VehiclePatch[];  // min 1
+    use_paid_features?: string[];  // Features above the account's plan that the user agreed, in this conversation, to use: the names a refused write lists (e.g. `["Skills"]`). Send it only after the user said yes to that feature. A write that sets such a feature without it changes nothing and says what to tell the user.
 };
 ```
 ```ts
@@ -1147,6 +1151,7 @@ type PaidFeatureReport = {
     locked: string[];  // Paid capabilities the plan uses that this account's plan does not include, as `Feature` member names (e.g. `"Skills"`, `"DriverBreaks"`).
     stripped: string[];  // The subset DROPPED from this solve because the free allowance for paid features is spent. Empty while the allowance lasts. A non-empty list means the routes ignore those constraints — say so when reporting the plan, and name the upgrade as the way to get them back.
     freeRunsLeft: number;  // Free solves left that may use locked features (0 once spent).
+    tellUser?: string;  // What to tell the user about `locked`, in the answer after this optimization: each feature with the plan it needs, the free optimizations left and the upgrade link.
 };
 ```
 
@@ -1173,6 +1178,7 @@ per route) and its cost lines. The undo history does not cover settings.
 // (fields omitted keep their current values).
 type PlanSettingsInput = {
     set?: PlanSettingsPatch;  // The changes to apply, as a PATCH over the current settings; omit to read them.
+    use_paid_features?: string[];  // Features above the account's plan that the user agreed, in this conversation, to use: the names a refused write lists (e.g. `["Skills"]`). Send it only after the user said yes to that feature. A write that sets such a feature without it changes nothing and says what to tell the user.
 };
 ```
 ```ts
@@ -1390,6 +1396,7 @@ type SqlQueryResult = {
 // Input for `routing24_sql_update`.
 type SqlUpdateInput = {
     query: string;  // One or more SQLite statements; UPDATEs on the writable columns of sites/vehicles/depots journal cell changes that apply atomically.
+    use_paid_features?: string[];  // Features above the account's plan that the user agreed, in this conversation, to use: the names a refused write lists (e.g. `["Skills"]`). Send it only after the user said yes to that feature. A write that sets such a feature without it changes nothing and says what to tell the user.
 };
 ```
 ```ts
@@ -1423,6 +1430,7 @@ description carries the sandbox globals reference.
 // Input for `routing24_run_script`.
 type RunScriptInput = {
     code: string;  // JavaScript/TypeScript for the plan sandbox. Mutate `data` entity fields; create entities with createSites/createVehicles/createDepots (rows); delete via deleteSites/deleteVehicles/deleteDepots(predicate); save a named selection with select(name, rows); assign a short JSON-serializable summary to `__output`.
+    use_paid_features?: string[];  // Features above the account's plan that the user agreed, in this conversation, to use: the names a refused write lists (e.g. `["Skills"]`). Send it only after the user said yes to that feature. A write that sets such a feature without it changes nothing and says what to tell the user.
 };
 ```
 ```ts

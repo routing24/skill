@@ -85,6 +85,10 @@
           "freeRunsLeft": {
             "type": "number",
             "description": "Free solves left that may use locked features (0 once spent)."
+          },
+          "tellUser": {
+            "type": "string",
+            "description": "What to tell the user about `locked`, in the answer after this\noptimization: each feature with the plan it needs, the free\noptimizations left and the upgrade link."
           }
         },
         "required": [
@@ -223,6 +227,14 @@
           "lastEditBy": {
             "type": "string",
             "description": "'user', 'chat', or an assistant's client name."
+          },
+          "accountPlan": {
+            "type": "string",
+            "description": "Present ONLY when the account's plan does not include every feature:\nthe plan, the features above it with their fields, the free\noptimizations left that allow them, and the upgrade link. Read it\nbefore writing or naming such a feature."
+          },
+          "paidFeatures": {
+            "$ref": "#/components/schemas/PaidFeatureReport",
+            "description": "Present ONCE, in the first status that reports the optimization you\nstarted as over, when the plan holds features above the account's\nplan: the report of that optimization's start, again. Tell the user\nwhat its `tellUser` says in the answer about the optimization."
           }
         },
         "required": [
@@ -2544,6 +2556,13 @@
               "$ref": "#/components/schemas/StopPatch"
             },
             "minItems": 1
+          },
+          "use_paid_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Features above the account's plan that the user agreed, in this\nconversation, to use: the names a refused write lists (e.g.\n`[\"Skills\"]`). Send it only after the user said yes to that feature.\nA write that sets such a feature without it changes nothing and says\nwhat to tell the user."
           }
         },
         "required": [
@@ -2824,6 +2843,13 @@
               "$ref": "#/components/schemas/VehiclePatch"
             },
             "minItems": 1
+          },
+          "use_paid_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Features above the account's plan that the user agreed, in this\nconversation, to use: the names a refused write lists (e.g.\n`[\"Skills\"]`). Send it only after the user said yes to that feature.\nA write that sets such a feature without it changes nothing and says\nwhat to tell the user."
           }
         },
         "required": [
@@ -3337,6 +3363,13 @@
           "set": {
             "$ref": "#/components/schemas/PlanSettingsPatch",
             "description": "The changes to apply, as a PATCH over the current settings; omit to\nread them."
+          },
+          "use_paid_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Features above the account's plan that the user agreed, in this\nconversation, to use: the names a refused write lists (e.g.\n`[\"Skills\"]`). Send it only after the user said yes to that feature.\nA write that sets such a feature without it changes nothing and says\nwhat to tell the user."
           }
         },
         "required": [],
@@ -4068,6 +4101,13 @@
           "query": {
             "type": "string",
             "description": "One or more SQLite statements; UPDATEs on the writable columns of\nsites/vehicles/depots journal cell changes that apply atomically."
+          },
+          "use_paid_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Features above the account's plan that the user agreed, in this\nconversation, to use: the names a refused write lists (e.g.\n`[\"Skills\"]`). Send it only after the user said yes to that feature.\nA write that sets such a feature without it changes nothing and says\nwhat to tell the user."
           }
         },
         "required": [
@@ -4081,6 +4121,13 @@
           "code": {
             "type": "string",
             "description": "JavaScript/TypeScript for the plan sandbox. Mutate `data` entity\nfields; create entities with createSites/createVehicles/createDepots\n(rows); delete via deleteSites/deleteVehicles/deleteDepots(predicate);\nsave a named selection with select(name, rows); assign a short\nJSON-serializable summary to `__output`."
+          },
+          "use_paid_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Features above the account's plan that the user agreed, in this\nconversation, to use: the names a refused write lists (e.g.\n`[\"Skills\"]`). Send it only after the user said yes to that feature.\nA write that sets such a feature without it changes nothing and says\nwhat to tell the user."
           }
         },
         "required": [
